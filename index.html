@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071726" />
+    <meta
+      name="description"
+      content="نمونه تعاملی پلتفرم کشف تقلب و مدیریت جرایم مالی"
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>دیدبان | هوشمندی مالی</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#" aria-label="صفحه اصلی">
+          <span class="brand-mark"><span></span><span></span><span></span></span>
+          <span class="brand-copy">
+            <strong>دیدبان</strong>
+            <small>هوشمندی مالی</small>
+          </span>
+        </a>
+
+        <div class="workspace-switcher">
+          <span class="workspace-icon">ب</span>
+          <span class="workspace-copy">
+            <small>فضای کاری</small>
+            <strong>بانک پایلوت</strong>
+          </span>
+          <span class="chevron">⌄</span>
+        </div>
+
+        <nav class="primary-nav" id="primary-nav" aria-label="ناوبری اصلی"></nav>
+
+        <div class="sidebar-bottom">
+          <div class="demo-note">
+            <span class="demo-note-icon">i</span>
+            <span><strong>محیط نمایشی</strong><small>همه داده‌ها ساختگی‌اند</small></span>
+          </div>
+          <button class="profile-button" id="profile-button">
+            <span class="avatar">م‌ن</span>
+            <span class="profile-copy"><strong>مریم نادری</strong><small>تحلیل‌گر ارشد</small></span>
+            <span class="chevron">⌄</span>
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-area">
+        <header class="topbar">
+          <button class="icon-button mobile-menu" id="mobile-menu" aria-label="باز کردن منو">☰</button>
+          <div class="breadcrumb"><span>فضای کاری</span><b>/</b><strong id="breadcrumb-current">نمای کلی</strong></div>
+          <div class="topbar-actions">
+            <label class="global-search">
+              <span class="search-icon">⌕</span>
+              <input id="global-search" type="search" placeholder="جست‌وجوی پرونده، هشدار یا شناسه..." />
+              <kbd>⌘ K</kbd>
+            </label>
+            <button class="icon-button notification-button" id="notification-button" aria-label="اعلان‌ها">
+              <span>♧</span><i></i>
+            </button>
+            <div class="environment-pill"><span></span> محیط آزمایشی</div>
+          </div>
+        </header>
+
+        <section class="page-content" id="page-content" aria-live="polite"></section>
+      </main>
+    </div>
+
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+    <aside class="details-drawer" id="details-drawer" aria-label="جزئیات مورد">
+      <div class="drawer-content" id="drawer-content"></div>
+    </aside>
+    <div class="toast-region" id="toast-region" aria-live="polite"></div>
+    <script src="./app.js" defer></script>
+  </body>
+</html>
