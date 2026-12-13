@@ -92,8 +92,8 @@ const genericData = {
     columns: ["زمان", "کاربر/سرویس", "رویداد", "منبع", "نتیجه"], rows: [["۱۰:۴۲:۱۸", "analyst.demo", "مشاهده جزئیات هشدار", "پنل تحلیل‌گر", "مجاز"], ["۱۰:۳۹:۰۲", "rules.admin", "پیش‌نویس قانون ایجاد شد", "استودیو قوانین", "مجاز"], ["۱۰:۲۸:۵۵", "unknown.demo", "ورود ناموفق", "محیط آزمایشی", "ردشده"]],
   },
   integrations: {
-  title: "اتصال‌ها و استعلام", desc: "کاتالوگ اولیه منابع بانکی و استعلامی؛ اتصال‌ها تا زمان تأیید مجوز و مشخصات فنی غیرفعال‌اند.",
-  button: "درخواست تعریف اتصال", stats: [["منابع فهرست‌شده", "۲۵", "کاتالوگ اولیه"], ["اتصال نمونه", "۳", "بدون تبادل واقعی"], ["نیازمند مجوز", "۱۷", "در انتظار بررسی"], ["نیازمند تکمیل", "۵", "تعیین دامنه و مجوز"]],
+  title: "سامانه‌های استعلام", desc: "کاتالوگ اولیه منابع بانکی و سازمانی؛ اجرای آزمایشی فقط داده ساختگی را پردازش می‌کند و سامانه بیرونی را فراخوانی نمی‌کند.",
+  button: "اجرای تست همه سامانه‌ها", stats: [["منابع فهرست‌شده", "۳۱", "کاتالوگ اولیه"], ["اتصال نمونه", "۳", "بدون تبادل واقعی"], ["نیازمند مجوز", "۱۷", "در انتظار بررسی"], ["نیازمند تکمیل", "۱۱", "تعیین دامنه و مجوز"]],
   },
 };
 
@@ -106,6 +106,41 @@ let streamActive = true;
 let alertFilter = "همه";
 let searchTerm = "";
 let integrationGroup = "همه";
+let simulationTick = 0;
+let simulationTimer = null;
+let inquiryRunTimer = null;
+let selectedMapRegion = { city: "تهران", count: 112 };
+let recentSimulatedEvents = [
+  { title: "تراکنش با امتیاز ریسک ۹۷ بررسی شد", detail: "حساب •••• ۴۸۲۱ · ۸۵۰ میلیون ریال", time: "۱۴:۳۳", level: "red" },
+  { title: "ورود از دستگاه جدید", detail: "مشتری •••• ۷۲۹۰", time: "۱۴:۲۲", level: "yellow" },
+  { title: "شناسایی الگوی کارت اجاره‌ای", detail: "۱۰ کارت در ۱ دستگاه", time: "۱۴:۲۱", level: "yellow" },
+  { title: "تراکنش مشکوک از موقعیت جغرافیایی غیرعادی", detail: "استان: خوزستان", time: "۱۴:۲۰", level: "blue" },
+  { title: "افزایش ناگهانی تعداد تراکنش‌ها", detail: "مشتری •••• ۱۹۳۶", time: "۱۴:۱۸", level: "red" },
+];
+let normalTrend = Array.from({ length: 30 }, (_, index) => 38 + ((index * 23 + 41) % 57));
+let suspiciousTrend = Array.from({ length: 30 }, (_, index) => 10 + ((index * 11 + 13) % 22));
+let liveTransactions = [
+  { id: "TX-92381", source: "سامانه بانکی نمونه", type: "transaction.completed", amount: "۸۵۰,۰۰۰,۰۰۰ ریال", account: "•••• ۴۸۲۱", channel: "موبایل‌بانک", city: "تهران", risk: 91, time: "۱۴:۳۳:۱۲" },
+  { id: "TX-92380", source: "شبکه کارت نمونه", type: "card.authorization", amount: "۱۲,۵۰۰,۰۰۰ ریال", account: "•••• ۷۲۹۰", channel: "کارت", city: "اصفهان", risk: 22, time: "۱۴:۳۳:۰۹" },
+  { id: "TX-92379", source: "کانال دیجیتال نمونه", type: "login.observed", amount: "—", account: "•••• ۱۹۳۶", channel: "اینترنت‌بانک", city: "مشهد", risk: 68, time: "۱۴:۳۳:۰۵" },
+  { id: "TX-92378", source: "سامانه بانکی نمونه", type: "transaction.completed", amount: "۳,۸۰۰,۰۰۰ ریال", account: "•••• ۰۴۴۷", channel: "کارت", city: "شیراز", risk: 18, time: "۱۴:۳۳:۰۱" },
+];
+const simulationTemplates = [
+  { account: "•••• ۴۸۲۱", amount: 850000000, channel: "موبایل‌بانک", city: "تهران", type: "انتقال وجه", subject: "انتقال وجه با دستگاه تازه مشاهده‌شده" },
+  { account: "•••• ۷۲۹۰", amount: 12500000, channel: "کارت", city: "اصفهان", type: "خرید کارتی", subject: "خرید کارتی در محدوده الگوی معمول" },
+  { account: "•••• ۱۹۳۶", amount: 240000000, channel: "اینترنت‌بانک", city: "مشهد", type: "انتقال وجه", subject: "افزایش سرعت انتقال نسبت به رفتار نمونه" },
+  { account: "•••• ۵۳۱۴", amount: 48000000, channel: "درگاه", city: "شیراز", type: "پرداخت اینترنتی", subject: "پرداخت اینترنتی برای پذیرنده نمونه" },
+  { account: "•••• ۰۴۴۷", amount: 7600000, channel: "ATM", city: "اهواز", type: "برداشت", subject: "برداشت خودپرداز در محدوده الگوی معمول" },
+  { account: "•••• ۸۰۲۲", amount: 1280000000, channel: "پذیرنده", city: "تبریز", type: "تسویه پذیرنده", subject: "تغییر حجم تسویه پذیرنده نمونه" },
+];
+const mapRegions = [
+  { city: "تهران", count: 112, x: 139, y: 111 },
+  { city: "اصفهان", count: 47, x: 120, y: 151 },
+  { city: "مشهد", count: 38, x: 197, y: 81 },
+  { city: "شیراز", count: 31, x: 101, y: 181 },
+  { city: "اهواز", count: 26, x: 71, y: 157 },
+  { city: "تبریز", count: 19, x: 72, y: 49 },
+];
 
 const faNum = (value) => Number(value).toLocaleString("fa-IR");
 
@@ -151,44 +186,156 @@ function alertTable(rows = alerts.slice(0, 4)) {
     </tbody></table>${rows.length ? "" : `<div class="empty-state"><strong>موردی پیدا نشد</strong>فیلتر یا عبارت جست‌وجو را تغییر دهید.</div>`}</div>`;
 }
 
+function currentTime() {
+  return new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date());
+}
+
+function renderLiveTimeline() {
+  return recentSimulatedEvents.slice(0, 5).map((item) => `<div class="live-event"><span class="event-time">${item.time}</span><i class="event-dot ${item.level}"></i><div><strong>${item.title}</strong><small>${item.detail}</small></div></div>`).join("");
+}
+
+function renderLiveAlerts() {
+  return alerts.slice(0, 5).map((item) => `<tr class="clickable" data-alert="${item.id}"><td>${item.time.replace(" پیش", "")}</td><td>${item.entity}<span class="cell-secondary">مشتری آزمایشی</span></td><td>${item.subject}</td><td>${item.amount}</td><td>${riskBadge(item.risk)}</td><td>${riskBadge(item.severity)}</td><td><button class="text-link" data-alert="${item.id}">•••</button></td></tr>`).join("");
+}
+
+function renderStreamTransactions() {
+  return liveTransactions.slice(0, 8).map((item) => `<tr><td>${item.time}</td><td>${item.source}</td><td>${item.type}</td><td>${item.account} · ${item.channel}</td><td>${item.city}</td><td>${riskBadge(item.risk)}</td><td><span class="badge badge-info">ساختگی</span></td></tr>`).join("");
+}
+
+function makeLiveChartPath(values, height = 150) {
+  const width = 600;
+  const max = Math.max(1, ...values);
+  return values.map((value, index) => `${index ? "L" : "M"}${Math.round((index / Math.max(1, values.length - 1)) * width)} ${Math.round(height - (value / max) * (height - 15))}`).join(" ");
+}
+
+function generateTransaction(forceSuspicious = false) {
+  simulationTick += 1;
+  const sample = simulationTemplates[Math.floor(Math.random() * simulationTemplates.length)];
+  const suspicious = forceSuspicious || Math.random() < 0.26;
+  normalTrend.push(35 + Math.random() * 65);
+  suspiciousTrend.push(suspicious ? 42 + Math.random() * 55 : 6 + Math.random() * 27);
+  normalTrend.shift();
+  suspiciousTrend.shift();
+  const risk = suspicious ? 72 + Math.floor(Math.random() * 27) : 8 + Math.floor(Math.random() * 48);
+  const transaction = {
+    id: `TX-${String(92381 + simulationTick).padStart(5, "0")}`,
+    source: sample.channel === "کارت" ? "شبکه کارت نمونه" : sample.channel === "موبایل‌بانک" || sample.channel === "اینترنت‌بانک" ? "کانال دیجیتال نمونه" : "سامانه بانکی نمونه",
+    type: sample.type === "انتقال وجه" ? "transaction.completed" : sample.type === "خرید کارتی" ? "card.authorization" : "payment.observed",
+    amount: `${faNum(sample.amount)} ریال`,
+    account: sample.account,
+    channel: sample.channel,
+    city: sample.city,
+    risk,
+    time: currentTime(),
+  };
+  liveTransactions.unshift(transaction);
+  liveTransactions.length = Math.min(liveTransactions.length, 20);
+  const event = {
+    title: suspicious ? sample.subject : `${sample.type} · تراکنش ${transaction.id}`,
+    detail: `حساب ${sample.account} · ${sample.city} · امتیاز ریسک ${faNum(risk)} · رویداد ساختگی`,
+    time: transaction.time,
+    level: suspicious ? "red" : risk > 40 ? "yellow" : "blue",
+  };
+  recentSimulatedEvents.unshift(event);
+  recentSimulatedEvents.length = Math.min(recentSimulatedEvents.length, 10);
+  if (suspicious) {
+    const alertId = `AL-${String(20481 + simulationTick).padStart(5, "0")}`;
+    alerts.unshift({
+      id: alertId,
+      subject: sample.subject,
+      entity: `حساب ${sample.account}`,
+      channel: sample.channel,
+      amount: transaction.amount,
+      risk,
+      severity: risk >= 90 ? "بحرانی" : "زیاد",
+      time: "همین لحظه",
+      reason: "رویداد تولیدشده توسط شبیه‌ساز محلی؛ داده واقعی یا استعلام بیرونی نیست",
+    });
+    alerts.length = Math.min(alerts.length, 30);
+  }
+  selectedMapRegion = mapRegions.find((region) => region.city === sample.city) || selectedMapRegion;
+  selectedMapRegion.count += 1;
+  return { transaction, event, suspicious };
+}
+
+function updateLiveViews() {
+  if (currentPage === "alerts") {
+    content.innerHTML = renderAlerts();
+  }
+  if (currentPage === "overview") {
+    const count = document.querySelector("[data-live-transaction-count]");
+    if (count) count.firstChild.textContent = faNum(24852117 + simulationTick);
+    const alertCount = document.querySelector("[data-live-alert-count]");
+    if (alertCount) alertCount.firstChild.textContent = faNum(2381 + alerts.length - 6);
+    const timeline = document.querySelector("[data-live-timeline]");
+    if (timeline) timeline.innerHTML = renderLiveTimeline();
+    const alertRows = document.querySelector("[data-live-alerts]");
+    if (alertRows) alertRows.innerHTML = renderLiveAlerts();
+    const clock = document.querySelector("[data-live-clock]");
+    if (clock) clock.textContent = currentTime();
+    const tooltip = document.querySelector("[data-map-tooltip]");
+    if (tooltip) tooltip.innerHTML = `<strong>${selectedMapRegion.city}</strong><span>${faNum(selectedMapRegion.count)} رویداد آزمایشی</span>`;
+    const pulse = document.querySelector(`.map-pulse[data-region="${selectedMapRegion.city}"]`);
+    if (pulse) pulse.classList.add("pulse-recent");
+    const normalPath = document.querySelector(".live-chart-normal");
+    const suspiciousPath = document.querySelector(".live-chart-suspicious");
+    const areaPath = document.querySelector(".live-chart-area");
+    const normalD = makeLiveChartPath(normalTrend, 160);
+    if (normalPath) normalPath.setAttribute("d", normalD);
+    if (areaPath) areaPath.setAttribute("d", `${normalD} L600 180 L0 180 Z`);
+    if (suspiciousPath) suspiciousPath.setAttribute("d", makeLiveChartPath(suspiciousTrend, 170));
+  }
+  if (currentPage === "stream") {
+    const body = document.querySelector("[data-stream-transactions]");
+    if (body) body.innerHTML = renderStreamTransactions();
+    const count = document.querySelector("[data-stream-count]");
+    if (count) count.textContent = streamActive ? faNum(2486 + Math.floor(Math.random() * 280)) : "۰";
+    const delay = document.querySelector("[data-stream-delay]");
+    if (delay) delay.textContent = `${faNum(24 + Math.floor(Math.random() * 72))} ms`;
+    const bars = document.querySelector("[data-stream-bars]");
+    if (bars) bars.querySelectorAll("i").forEach((bar) => { bar.style.height = `${18 + Math.floor(Math.random() * 78)}%`; });
+  }
+}
+
 function renderDashboard() {
   const dashboardStats = [["تراکنش امروز", "۲۴,۸۵۲,۱۱۷", "↑ ۱۵٪", "نسبت به روز قبل"], ["مشتریان پرریسک", "۳۵۷", "↑ ۸٪", "در صف پایش"], ["هشدار جدید", "۲,۳۸۱", "↑ ۱۲٪", "در ۲۴ ساعت گذشته"], ["مبلغ در معرض تقلب", "۱۲٫۸", "↑ ۶٪", "میلیارد تومان · برآورد"], ["تراکنش مسدودشده", "۱۴۳", "↑ ۲۳٪", "نسبت به روز قبل"]];
-  const activities = [["تراکنش با امتیاز ریسک ۹۷ بررسی شد", "حساب •••• ۴۸۲۱ · ۸۵۰ میلیون ریال", "۱۴:۳۳", "red"], ["ورود از دستگاه جدید", "مشتری •••• ۷۲۹۰", "۱۴:۲۲", "yellow"], ["شناسایی الگوی کارت اجاره‌ای", "۱۰ کارت در ۱ دستگاه", "۱۴:۲۱", "yellow"], ["تراکنش مشکوک از موقعیت جغرافیایی غیرعادی", "استان: خوزستان", "۱۴:۲۰", "blue"], ["افزایش ناگهانی تعداد تراکنش‌ها", "مشتری •••• ۱۹۳۶", "۱۴:۱۸", "red"]];
-  return `<div class="overview-heading"><div><div class="eyebrow">عملیات بانکی · پایلوت</div><h1>مرکز عملیات ضدتقلب</h1><p class="page-description">پایش لحظه‌ای تراکنش‌ها و هشدارهای مشکوک</p></div><div class="online-status"><i class="live-dot"></i> آنلاین <span class="demo-label">نمایشی</span></div></div>
+  const statsMarkup = statCards(dashboardStats).replace('class="stat-value">۲۴,۸۵۲,۱۱۷', 'class="stat-value" data-live-transaction-count>۲۴,۸۵۲,۱۱۷').replace('class="stat-value">۲,۳۸۱', 'class="stat-value" data-live-alert-count>۲,۳۸۱');
+  return `<div class="overview-heading"><div><div class="eyebrow">عملیات بانکی · شبیه‌ساز محلی</div><h1>ملی‌گارد | مرکز عملیات ضدتقلب</h1><p class="page-description">پایش تعاملی تراکنش‌ها و هشدارهای ساختگی در محیط آزمایشی</p></div><div class="online-status"><i class="live-dot"></i> جریان شبیه‌سازی فعال <span class="demo-label">بدون اتصال واقعی</span></div></div>
     <div class="dashboard-filterbar">
       <button class="button button-primary" data-action="apply-dashboard-filters">اعمال فیلتر <span>▽</span></button>
+      <button class="button" data-action="run-demo-scenario">اجرای سناریوی کامل</button>
       <select class="select-control"><option>همه کانال‌ها</option><option>کارت</option><option>موبایل‌بانک</option><option>اینترنت‌بانک</option><option>درگاه</option></select>
       <select class="select-control"><option>همه انواع هشدار</option><option>تراکنش غیرعادی</option><option>دستگاه مشکوک</option><option>مقصد پرریسک</option></select>
       <select class="select-control"><option>۱۴۰۵/۰۹/۲۰ — ۱۴۰۵/۰۹/۲۰</option><option>۷ روز گذشته</option><option>۳۰ روز گذشته</option></select>
       <select class="select-control"><option>۲۴ ساعت گذشته</option><option>۷ روز گذشته</option></select>
       <label class="dashboard-search"><span>⌕</span><input placeholder="جست‌وجوی هشدار، تراکنش، مشتری یا شماره کارت..." /></label>
     </div>
-    ${statCards(dashboardStats).replace('class="stats-grid"', 'class="stats-grid dashboard-stats"')}
+    ${statsMarkup.replace('class="stats-grid"', 'class="stats-grid dashboard-stats"')}
     <div class="overview-panels">
-      <section class="card region-card"><div class="card-header"><div><h2 class="card-title">نقشه ریسک منطقه‌ای</h2><p class="card-caption">نمای شماتیک · داده ساختگی</p></div><span class="live-dot"></span></div>
+      <section class="card region-card"><div class="card-header"><div><h2 class="card-title">نقشه ایران · ریسک منطقه‌ای</h2><p class="card-caption">نمای شماتیک · نقاط و شمارنده‌ها ساختگی‌اند</p></div><span class="live-dot"></span></div>
         <div class="region-content"><div class="region-legend">${[["بسیار پرخطر", "risk-4"], ["پرخطر", "risk-3"], ["متوسط", "risk-2"], ["کم‌خطر", "risk-1"]].map((x) => `<span><i class="${x[1]}"></i>${x[0]}</span>`).join("")}</div>
           <svg class="iran-map" viewBox="0 0 260 250" role="img" aria-label="نقشه شماتیک ریسک منطقه‌ای">
             <path class="iran-outline" d="M73 13 111 19 135 11 157 26 185 25 198 47 220 54 218 75 239 91 229 111 238 132 218 147 224 169 206 183 200 209 180 216 163 239 142 228 121 239 103 220 82 223 73 204 51 199 45 178 25 167 34 148 20 132 34 115 24 96 45 84 40 65 56 53 53 35Z"/>
             <path class="province-line" d="m55 53 43 15 37-57M40 83l68 8 50-65M25 112l71 3 61-28 61-12M24 134l77 12 41-40 76-31M32 151l80 8 38-42 71 14M45 178l67-19 42 21 64-33M52 197l61-38 28 69 59-45M82 220l31-61 18-51 28 131"/>
             <path class="hot-region" d="m102 115 32-24 34 9-7 32-30 20-26-10z"/><path class="warm-region" d="m55 69 38 7 11 32-33 17-28-19z"/>
-            <circle class="map-pulse" cx="139" cy="111" r="7"/><circle class="map-pulse secondary" cx="78" cy="91" r="5"/><circle class="map-pulse" cx="159" cy="169" r="5"/>
+            ${mapRegions.map((region, index) => `<circle class="map-pulse ${index % 2 ? "secondary" : ""}" cx="${region.x}" cy="${region.y}" r="${index === 0 ? 7 : 5}" data-region="${region.city}" tabindex="0" role="button" aria-label="${region.city}، ${faNum(region.count)} رویداد آزمایشی"/>`).join("")}
           </svg>
-          <div class="map-tooltip"><strong>تهران</strong><span>۱۱۲ هشدار نمونه</span></div>
+          <div class="map-tooltip" data-map-tooltip><strong>${selectedMapRegion.city}</strong><span>${faNum(selectedMapRegion.count)} رویداد آزمایشی</span></div>
         </div>
       </section>
       <section class="card risk-distribution"><div class="card-header"><div><h2 class="card-title">توزیع سطوح ریسک</h2><p class="card-caption">بر اساس هشدارهای امروز</p></div></div>
         <div class="donut-wrap"><div class="risk-donut"><div><strong>۲,۳۸۱</strong><small>هشدار کل</small></div></div><div class="donut-legend">${[["بحرانی", "12٪", "red"], ["بالا", "21٪", "orange"], ["متوسط", "34٪", "yellow"], ["کم", "33٪", "green"]].map((x) => `<div><span><i class="dot-${x[2]}"></i>${x[0]}</span><strong>${x[1]}</strong></div>`).join("")}</div></div>
       </section>
       <section class="card live-chart-card"><div class="card-header"><div><h2 class="card-title">تراکنش‌های زنده</h2><p class="card-caption"><i class="live-dot"></i> پردازش رویدادهای نمایشی</p></div><select class="select-control"><option>تعداد در دقیقه</option><option>مبلغ</option></select></div>
-        <div class="live-chart-wrap"><div class="chart-grid"><span></span><span></span><span></span><span></span></div><svg class="chart-svg" viewBox="0 0 600 180" preserveAspectRatio="none"><defs><linearGradient id="blue-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#1597ff" stop-opacity=".32"/><stop offset="1" stop-color="#1597ff" stop-opacity="0"/></linearGradient></defs><path d="M0 155 C28 142 36 151 57 133 S92 116 111 130 S139 94 160 110 S185 89 205 100 S229 67 250 83 S278 54 298 74 S322 47 340 66 S366 38 387 58 S408 52 430 72 S454 90 475 67 S501 49 520 63 S552 22 600 29L600 180H0Z" fill="url(#blue-area)"/><path d="M0 155 C28 142 36 151 57 133 S92 116 111 130 S139 94 160 110 S185 89 205 100 S229 67 250 83 S278 54 298 74 S322 47 340 66 S366 38 387 58 S408 52 430 72 S454 90 475 67 S501 49 520 63 S552 22 600 29" fill="none" stroke="#1597ff" stroke-width="2.5" vector-effect="non-scaling-stroke"/><path d="M0 164 C50 157 60 163 108 151 S153 162 207 151 S256 158 305 148 S361 155 411 145 S466 157 520 142 S565 153 600 141" fill="none" stroke="#f54764" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="chart-labels"><span>۰۰:۰۰</span><span>۰۴:۰۰</span><span>۰۸:۰۰</span><span>۱۲:۰۰</span><span>۱۶:۰۰</span><span>۲۰:۰۰</span><span>اکنون</span></div></div>
+        <div class="live-chart-wrap"><div class="chart-grid"><span></span><span></span><span></span><span></span></div><svg class="chart-svg" viewBox="0 0 600 180" preserveAspectRatio="none"><defs><linearGradient id="blue-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#1597ff" stop-opacity=".32"/><stop offset="1" stop-color="#1597ff" stop-opacity="0"/></linearGradient></defs><path class="live-chart-area" d="M0 155 C28 142 36 151 57 133 S92 116 111 130 S139 94 160 110 S185 89 205 100 S229 67 250 83 S278 54 298 74 S322 47 340 66 S366 38 387 58 S408 52 430 72 S454 90 475 67 S501 49 520 63 S552 22 600 29L600 180H0Z" fill="url(#blue-area)"/><path class="live-chart-normal" d="M0 155 C28 142 36 151 57 133 S92 116 111 130 S139 94 160 110 S185 89 205 100 S229 67 250 83 S278 54 298 74 S322 47 340 66 S366 38 387 58 S408 52 430 72 S454 90 475 67 S501 49 520 63 S552 22 600 29" fill="none" stroke="#1597ff" stroke-width="2.5" vector-effect="non-scaling-stroke"/><path class="live-chart-suspicious" d="M0 164 C50 157 60 163 108 151 S153 162 207 151 S256 158 305 148 S361 155 411 145 S466 157 520 142 S565 153 600 141" fill="none" stroke="#f54764" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="chart-labels"><span>۰۰:۰۰</span><span>۰۴:۰۰</span><span>۰۸:۰۰</span><span>۱۲:۰۰</span><span>۱۶:۰۰</span><span>۲۰:۰۰</span><span>اکنون</span></div></div>
         <div class="chart-legend"><span class="legend-item"><i class="legend-dot blue-dot"></i>تراکنش عادی</span><span class="legend-item"><i class="legend-dot red-dot"></i>تراکنش مشکوک</span></div>
       </section>
     </div>
     <div class="overview-lower">
-      <section class="card activity-card"><div class="card-header"><div><h2 class="card-title">رویدادهای زنده</h2><p class="card-caption">آخرین رویدادهای بررسی‌شده</p></div><i class="live-dot"></i></div><div class="live-timeline">${activities.map((a) => `<div class="live-event"><span class="event-time">${a[2]}</span><i class="event-dot ${a[3]}"></i><div><strong>${a[0]}</strong><small>${a[1]}</small></div></div>`).join("")}</div></section>
+      <section class="card activity-card"><div class="card-header"><div><h2 class="card-title">رویدادهای زنده</h2><p class="card-caption">تولید خودکار داده ساختگی · <span data-live-clock></span></p></div><i class="live-dot"></i></div><div class="live-timeline" data-live-timeline>${renderLiveTimeline()}</div></section>
       <section class="card alert-types-card"><div class="card-header"><div><h2 class="card-title">انواع هشدارها</h2><p class="card-caption">۳۰ روز گذشته · داده نمونه</p></div><select class="select-control"><option>۳۰ روز گذشته</option><option>۷ روز گذشته</option></select></div><div class="alert-type-bars">${[["تراکنش غیرعادی", 84, 843, "bar-red"], ["دستگاه مشکوک", 56, 521, "bar-orange"], ["مقصد مشکوک", 43, 438, "bar-yellow"], ["موقعیت جغرافیایی", 34, 317, "bar-blue"], ["کارت اجاره‌ای", 22, 198, "bar-purple"], ["قفل آنلاین", 16, 124, "bar-pink"], ["سایر موارد", 12, 91, "bar-gray"]].map((x) => `<div class="alert-type-row"><span>${x[0]}</span><div class="alert-type-track"><i class="${x[3]}" style="width:${x[1]}%"></i></div><strong>${faNum(x[2])}</strong></div>`).join("")}</div></section>
       <section class="card latest-alerts-card"><div class="card-header"><div><h2 class="card-title">آخرین هشدارها</h2><p class="card-caption">موارد اولویت‌دار برای بررسی</p></div><button class="text-link" data-page="alerts">مشاهده همه ←</button></div>
-        <div class="table-wrap"><table><thead><tr><th>زمان</th><th>شماره کارت / مشتری</th><th>نوع هشدار</th><th>مبلغ</th><th>امتیاز ریسک</th><th>وضعیت</th><th></th></tr></thead><tbody>${alerts.slice(0, 5).map((a) => `<tr class="clickable" data-alert="${a.id}"><td>${a.time.replace(" پیش", "")}</td><td>${a.entity}<span class="cell-secondary">مشتری نمونه</span></td><td>${a.subject}</td><td>${a.amount}</td><td>${riskBadge(a.risk)}</td><td>${riskBadge(a.severity)}</td><td><button class="text-link" data-alert="${a.id}">•••</button></td></tr>`).join("")}</tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>زمان</th><th>شماره کارت / مشتری</th><th>نوع هشدار</th><th>مبلغ</th><th>امتیاز ریسک</th><th>وضعیت</th><th></th></tr></thead><tbody data-live-alerts>${renderLiveAlerts()}</tbody></table></div>
       </section>
     </div>
     <div class="overview-footer-cards">
@@ -196,7 +343,7 @@ function renderDashboard() {
       <section class="card compact-overview"><div class="card-header"><h2 class="card-title">عملکرد کارشناسان امروز</h2><button class="text-link" data-page="workspace">مشاهده همه ←</button></div><div class="compact-metrics"><span><strong>۴٫۵</strong>میانگین زمان بررسی</span><span><strong>۱۲</strong>در انتظار بررسی</span><span><strong>۳۲</strong>پرونده بررسی‌شده</span></div></section>
       <section class="card compact-overview"><div class="card-header"><h2 class="card-title">پرونده‌های در حال بررسی</h2><button class="text-link" data-page="cases">مشاهده همه ←</button></div><div class="compact-metrics"><span><strong>۱۵۴</strong>کم‌اهمیت</span><span><strong>۸۸</strong>متوسط</span><span><strong>۴۱</strong>با اولویت بالا</span><span><strong>۲۷</strong>بحرانی</span></div></section>
     </div>
-    <div class="dashboard-disclaimer">همه ارقام و رویدادهای این داشبورد ساختگی و نمایشی هستند؛ برآورد مالی، داده واقعی بانک نیست.</div>`;
+    <div class="dashboard-disclaimer">همه ارقام، تراکنش‌ها، مناطق و رویدادهای این داشبورد ساختگی‌اند. هیچ اتصال بانکی یا استعلام واقعی انجام نمی‌شود.</div>`;
 }
 
 function renderAlerts() {
@@ -230,19 +377,68 @@ function renderGeneric(id) {
       <aside class="side-panel">${genericSide}</aside></div>`;
 }
 
+function inquiryStatusBadge(system) {
+  if (system.testStatus === "در صف آزمون") return `<span class="badge badge-medium">در صف · محلی</span>`;
+  if (system.testStatus === "شبیه‌سازی شد") return `<span class="badge badge-low">آزمون محلی · ${faNum(system.testLatency)} ms</span>`;
+  return `<span class="badge ${system.status === "اتصال نمونه" ? "badge-low" : system.status === "نیازمند مجوز" ? "badge-medium" : "badge-neutral"}">${system.status}</span>`;
+}
+
+function updateConnectorRow(index) {
+  const row = document.querySelector(`[data-connector-row="${index}"]`);
+  const status = row?.querySelector("[data-connector-status]");
+  if (status) status.innerHTML = inquiryStatusBadge(inquirySystems[index]);
+  const tested = inquirySystems.filter((system) => system.testStatus === "شبیه‌سازی شد").length;
+  const counter = document.querySelector("[data-inquiry-tested]");
+  if (counter) counter.firstChild.textContent = `${faNum(tested)} / ${faNum(inquirySystems.length)}`;
+}
+
+function simulateOneInquiry(index) {
+  const system = inquirySystems[index];
+  if (!system) return;
+  system.testStatus = "شبیه‌سازی شد";
+  system.testLatency = 18 + Math.floor(Math.random() * 95);
+  system.testedAt = currentTime();
+  updateConnectorRow(index);
+  showToast(`سناریوی «${system.name}» فقط با داده ساختگی اجرا شد؛ هیچ سرویس بیرونی فراخوانی نشد.`);
+}
+
+function simulateAllInquiries() {
+  if (inquiryRunTimer) window.clearTimeout(inquiryRunTimer);
+  inquirySystems.forEach((system) => { system.testStatus = "در صف آزمون"; });
+  render();
+  showToast(`آزمون محلی ${faNum(inquirySystems.length)} منبع آغاز شد؛ هیچ استعلام واقعی ارسال نمی‌شود.`);
+  let index = 0;
+  const advance = () => {
+    if (index >= inquirySystems.length) {
+      inquiryRunTimer = null;
+      showToast(`سناریوی آزمایشی ${faNum(inquirySystems.length)} منبع به پایان رسید.`);
+      return;
+    }
+    const system = inquirySystems[index];
+    system.testStatus = "شبیه‌سازی شد";
+    system.testLatency = 18 + ((index * 37 + 23) % 95);
+    system.testedAt = currentTime();
+    updateConnectorRow(index);
+    index += 1;
+    inquiryRunTimer = window.setTimeout(advance, 85);
+  };
+  advance();
+}
+
 function renderIntegrations() {
   const groups = ["همه", ...new Set(inquirySystems.map((system) => system.group))];
   const rows = inquirySystems.map((system, index) => ({ system, index })).filter(({ system }) => integrationGroup === "همه" || system.group === integrationGroup);
-  const sampleCount = inquirySystems.filter((system) => system.status === "اتصال نمونه").length;
+  const testedCount = inquirySystems.filter((system) => system.testStatus === "شبیه‌سازی شد").length;
   const permissionCount = inquirySystems.filter((system) => system.status === "نیازمند مجوز").length;
-  const completionCount = inquirySystems.length - sampleCount - permissionCount;
-  return `${heading("سامانه‌های استعلام و اتصال", "کاتالوگ اولیه منابع بانکی و سازمانی برای برنامه‌ریزی اتصال‌های مجاز؛ هیچ درخواست واقعی ارسال نمی‌شود.", "＋ درخواست تعریف اتصال")}
-    ${statCards([["منابع فهرست‌شده", faNum(inquirySystems.length), "کاتالوگ اولیه", `در ${faNum(groups.length - 1)} حوزه اطلاعاتی`], ["اتصال نمونه", faNum(sampleCount), "محیط نمایشی", "بدون تبادل واقعی"], ["نیازمند مجوز", faNum(permissionCount), "در انتظار بررسی", "اتصال غیرفعال"], ["نیازمند تکمیل", faNum(completionCount), "بررسی دامنه", "مرجع / قرارداد / API"]])}
+  const completionCount = inquirySystems.length - inquirySystems.filter((system) => system.status === "اتصال نمونه").length - permissionCount;
+  const statsMarkup = statCards([["منابع فهرست‌شده", faNum(inquirySystems.length), "کاتالوگ اولیه", `در ${faNum(groups.length - 1)} حوزه اطلاعاتی`], ["آزمون‌های اجراشده", `${faNum(testedCount)} / ${faNum(inquirySystems.length)}`, "این نشست", "فقط شبیه‌سازی محلی"], ["نیازمند مجوز", faNum(permissionCount), "در انتظار بررسی", "اتصال غیرفعال"], ["نیازمند تکمیل", faNum(completionCount), "بررسی دامنه", "مرجع / قرارداد / API"]]).replace(`class="stat-value">${faNum(testedCount)} / ${faNum(inquirySystems.length)}`, `class="stat-value" data-inquiry-tested>${faNum(testedCount)} / ${faNum(inquirySystems.length)}`);
+  return `${heading("سامانه‌های استعلام", "کاتالوگ منابع بانکی و سازمانی. آزمون این صفحه فقط شبیه‌سازی محلی است و هیچ سامانه‌ای فراخوانی نمی‌شود.", "اجرای تست همه سامانه‌ها")}
+    ${statsMarkup}
     <div class="integration-notice"><strong>پیش از اتصال واقعی</strong><span>برای هر منبع، مالک داده، مبنای قانونی، مجوز استعلام، API رسمی، محدوده داده و تأیید امنیتی باید جداگانه ثبت و تأیید شود. این فهرست کاتالوگ اولیه است و به‌معنای دسترسی یا اتصال موجود نیست.</span></div>
     <div class="module-grid integration-layout"><section class="card module-table-card"><div class="card-header"><div><h2 class="card-title">کاتالوگ سامانه‌ها</h2><p class="card-caption">برای مشاهده دامنه و پیش‌نیازها، هر ردیف را باز کنید.</p></div><button class="button" data-action="export">⇩ خروجی</button></div>
       <div class="filters-row integration-filters">${groups.map((group) => `<button class="filter-chip ${integrationGroup === group ? "active" : ""}" data-integration-group="${group}">${group}</button>`).join("")}</div>
       <div class="table-toolbar"><input class="global-filter" placeholder="جست‌وجوی سامانه یا نوع استعلام..." data-table-search><span class="catalog-count">${faNum(rows.length)} منبع</span></div>
-      <div class="table-wrap integration-table"><table><thead><tr><th>حوزه</th><th>سامانه / منبع</th><th>کاربرد پیشنهادی</th><th>وضعیت نمونه</th><th>پیش‌نیاز دسترسی</th><th></th></tr></thead><tbody>${rows.map(({ system, index }) => `<tr class="clickable" data-connector="${index}"><td><span class="badge badge-info">${system.group}</span></td><td><span class="cell-primary">${system.name}</span></td><td>${system.purpose}</td><td><span class="badge ${system.status === "اتصال نمونه" ? "badge-low" : system.status === "نیازمند مجوز" ? "badge-medium" : "badge-neutral"}">${system.status}</span></td><td>${system.access}</td><td><button class="text-link" data-connector="${index}">جزئیات ←</button></td></tr>`).join("")}</tbody></table></div>
+      <div class="table-wrap integration-table"><table><thead><tr><th>حوزه</th><th>سامانه / منبع</th><th>کاربرد پیشنهادی</th><th>وضعیت آزمون</th><th>پیش‌نیاز دسترسی</th><th></th></tr></thead><tbody>${rows.map(({ system, index }) => `<tr class="clickable" data-connector="${index}" data-connector-row="${index}"><td><span class="badge badge-info">${system.group}</span></td><td><span class="cell-primary">${system.name}</span></td><td>${system.purpose}</td><td data-connector-status>${inquiryStatusBadge(system)}</td><td>${system.access}</td><td><button class="text-link" data-connector="${index}">جزئیات ←</button></td></tr>`).join("")}</tbody></table></div>
     </section><aside class="side-panel"><section class="card side-info"><h3>حوزه‌های کاتالوگ</h3>${groups.slice(1).map((group) => `<button class="integration-group-row" data-integration-group="${group}"><span>${group}</span><strong>${faNum(inquirySystems.filter((system) => system.group === group).length)} منبع</strong></button>`).join("")}</section>
       <section class="card side-info"><h3>پیش‌نیازهای اتصال</h3>${["تعیین مالک و هدف استعلام", "تأیید مبنای قانونی و مجوز", "دریافت قرارداد و API رسمی", "ارزیابی امنیت و آزمون پذیرش"].map((item, index) => `<div class="info-row"><span>${item}</span><strong>${index === 0 ? "۱" : "○"}</strong></div>`).join("")}</section>
       <div class="notice-box">سامانه‌های نام‌برده صرفاً گزینه‌های کاتالوگ طراحی‌اند. نام، دامنه و امکان دسترسی باید با نهاد مالک تأیید شود.</div>
@@ -286,10 +482,10 @@ function renderSpecial(id) {
     <div class="dashboard-grid"><section class="card chart-card"><div class="card-header"><div><h2 class="card-title">روند عملکرد ماهانه</h2><p class="card-caption">شاخص‌های نمونه؛ ارقام مالی تضمین عملکرد نیستند</p></div><select class="select-control"><option>۶ ماه گذشته</option></select></div><div class="chart-wrap"><div class="chart-grid"><span></span><span></span><span></span><span></span></div><svg class="chart-svg" viewBox="0 0 720 180" preserveAspectRatio="none"><path d="M0 145 C90 132 95 120 170 128 S260 95 330 105 S420 72 500 81 S590 47 650 57 S690 30 720 28" fill="none" stroke="#39aa91" stroke-width="3" vector-effect="non-scaling-stroke"/><path d="M0 162 C80 155 100 148 170 151 S250 135 330 139 S430 112 500 122 S590 96 650 102 S694 77 720 82" fill="none" stroke="#b8c9cd" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="chart-labels"><span>تیر</span><span>مرداد</span><span>شهریور</span><span>مهر</span><span>آبان</span><span>آذر</span></div></div></section>
       <section class="card side-info"><h3>تفکیک موارد تأییدشده</h3>${[["تصاحب حساب", 72, 32], ["تقلب کارتی", 56, 25], ["پرداخت غیرعادی", 44, 19], ["سایر", 29, 13]].map((x) => `<div class="bar-row"><span>${x[0]}</span><div class="channel-track"><i style="width:${x[1]}%"></i></div><strong>${x[2]}٪</strong></div>`).join("")}</section></div>
       <div class="notice-box info" style="margin-top:14px">* برآورد منافع در این نمونه کاملاً ساختگی است. منفعت واقعی باید با خط مبنا و روش انتساب معتبر محاسبه شود.</div>`;
-  if (id === "stream") return `${heading("جریان بلادرنگ", "نمایش شبیه‌سازی‌شده رویدادها، نرخ پردازش و سلامت صف‌ها.", `<span>${streamActive ? "Ⅱ" : "▶"}</span> ${streamActive ? "توقف جریان" : "ادامه جریان"}`)}
-    ${statCards([["رویداد در ثانیه", streamActive ? "۲,۴۸۶" : "۰", streamActive ? "فعال" : "متوقف", "شبیه‌سازی محلی"], ["تأخیر پردازش", "۴۲ ms", "صدک ۹۵", "مسیر نمونه"], ["صف انتظار", "۱۸۶", "↓ ۱۲٪", "رویدادهای نمایشی"], ["خطاهای ورودی", "۰٫۰۲٪", "پایدار", "در نمونه"]])}
-    <div class="module-grid"><section class="card"><div class="card-header"><div><h2 class="card-title">نرخ ورودی رویداد</h2><p class="card-caption">شبیه‌ساز جریان داده محلی</p></div><div class="stream-status"><i class="live-dot" style="${streamActive ? "" : "background:#c4ccce;box-shadow:none"}"></i>${streamActive ? "در حال اجرا" : "متوقف"}</div></div><div style="padding:0 16px"><div class="stream-bars">${Array.from({ length: 42 }, (_, i) => `<i style="height:${20 + ((i*17 + 23) % 70)}%"></i>`).join("")}</div></div>
-      <div class="table-wrap"><table><thead><tr><th>زمان</th><th>منبع</th><th>نوع رویداد</th><th>وضعیت پردازش</th><th>تأخیر</th></tr></thead><tbody>${[["۱۰:۴۲:۱۸.۲۱", "کانال دیجیتال", "login.observed", "پردازش شد", "۳۱ ms"], ["۱۰:۴۲:۱۸.۱۴", "سامانه بانکی", "transaction.completed", "پردازش شد", "۴۲ ms"], ["۱۰:۴۲:۱۷.۹۸", "شبکه کارت", "authorization.request", "پردازش شد", "۳۸ ms"], ["۱۰:۴۲:۱۷.۸۵", "سامانه بانکی", "account.changed", "پردازش شد", "۴۷ ms"]].map((r) => `<tr>${r.map((v, i) => `<td>${i === 3 ? `<span class="badge badge-low">${v}</span>` : v}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section><aside class="side-panel"><section class="card side-info"><h3>سلامت اجزای جریان</h3>${[["ورودی رویداد", "سالم"], ["پردازشگر", "سالم"], ["مصرف‌کننده ریسک", "سالم"], ["ذخیره‌سازی رویداد", "سالم"]].map((x) => `<div class="info-row"><span>${x[0]}</span><strong style="color:#29967c">${x[1]}</strong></div>`).join("")}</section><div class="notice-box info">این جریان فقط برای نمایش رابط کاربری است؛ به Kafka یا سامانه بانکی متصل نیست.</div></aside></div>`;
+  if (id === "stream") return `${heading("جریان تراکنش زنده", "شبیه‌ساز رویدادهای تراکنش، هشدار و کانال دیجیتال؛ داده‌ها ساختگی‌اند.", `<span>${streamActive ? "Ⅱ" : "▶"}</span> ${streamActive ? "توقف شبیه‌ساز" : "ادامه شبیه‌ساز"}`)}
+    ${statCards([["رویداد در ثانیه", `<span data-stream-count>${streamActive ? "۲,۴۸۶" : "۰"}</span>`, streamActive ? "فعال" : "متوقف", "تولید محلی"], ["تأخیر نمایشی", `<span data-stream-delay>۴۲ ms</span>`, "نمونه تصادفی", "اندازه‌گیری واقعی نیست"], ["تراکنش‌های این نشست", faNum(simulationTick + liveTransactions.length), "شبیه‌سازی", "از زمان بازشدن صفحه"], ["منابع رویداد", "۶", "ساختگی", "بدون اتصال خارجی"]])}
+    <div class="module-grid"><section class="card"><div class="card-header"><div><h2 class="card-title">جریان رویدادها</h2><p class="card-caption">پردازش محلی در مرورگر · ${streamActive ? "در حال تولید داده ساختگی" : "متوقف"}</p></div><div class="stream-status"><i class="live-dot" style="${streamActive ? "" : "background:#708399;box-shadow:none"}"></i>${streamActive ? "شبیه‌ساز فعال" : "متوقف"}</div></div><div style="padding:0 16px"><div class="stream-bars" data-stream-bars>${Array.from({ length: 42 }, (_, i) => `<i style="height:${20 + ((i*17 + 23) % 70)}%"></i>`).join("")}</div></div>
+      <div class="table-wrap"><table><thead><tr><th>زمان</th><th>منبع آزمایشی</th><th>نوع رویداد</th><th>حساب / کانال</th><th>شهر نمونه</th><th>ریسک</th><th>ماهیت داده</th></tr></thead><tbody data-stream-transactions>${renderStreamTransactions()}</tbody></table></div></section><aside class="side-panel"><section class="card side-info"><h3>اجزای شبیه‌ساز</h3>${[["مولد تراکنش ساختگی", "فعال"], ["تولیدکننده هشدار نمونه", "فعال"], ["نقشه نقاط نمونه", "فعال"], ["شبیه‌ساز استعلام محلی", "دستی"]].map((x) => `<div class="info-row"><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join("")}</section><div class="notice-box info">این صفحه جریان زنده را فقط در خود مرورگر شبیه‌سازی می‌کند؛ Kafka، بانک و هیچ سامانه بیرونی متصل نیستند.</div></aside></div>`;
   if (id === "models") return `${heading("مدیریت مدل‌ها", "نسخه‌بندی، ارزیابی و گردش تأیید مدل‌های تشخیص در محیط نمایشی.", "ثبت مدل")}
     ${statCards([["مدل‌های ثبت‌شده", "۸", "۲ فعال", "در کاتالوگ نمونه"], ["در حالت سایه", "۳", "بدون اثر تصمیمی", "در حال ارزیابی"], ["نیازمند بازبینی", "۱", "تغییر داده", "هشدار drift"], ["آخرین ارزیابی", "امروز", "۱۰:۲۸", "آزمون ساختگی"]])}
     <div class="module-grid"><section class="card"><div class="card-header"><div><h2 class="card-title">کاتالوگ مدل</h2><p class="card-caption">مدل‌ها قبل از انتشار نیازمند ارزیابی و تأیید هستند.</p></div><button class="button" data-action="export">گزارش ارزیابی</button></div><div style="padding:0 15px 15px">
@@ -370,11 +566,11 @@ function openGenericDetail(id, rowIndex) {
 function openConnectorDetail(index) {
   const system = inquirySystems[index];
   if (!system) return;
-  document.getElementById("drawer-content").innerHTML = `<div class="drawer-header"><div><div class="eyebrow">${system.group} · کاتالوگ اولیه</div><h2>${system.name}</h2><span class="badge ${system.status === "اتصال نمونه" ? "badge-low" : system.status === "نیازمند مجوز" ? "badge-medium" : "badge-neutral"}">${system.status}</span></div><button class="drawer-close" data-close-drawer aria-label="بستن">×</button></div>
+  document.getElementById("drawer-content").innerHTML = `<div class="drawer-header"><div><div class="eyebrow">${system.group} · کاتالوگ اولیه</div><h2>${system.name}</h2>${inquiryStatusBadge(system)}</div><button class="drawer-close" data-close-drawer aria-label="بستن">×</button></div>
     <div class="drawer-section"><h3>دامنه پیشنهادی</h3><p>${system.purpose}. دامنه نهایی داده و نوع استعلام باید با مالک سامانه و واحد حقوقی بانک توافق و مستند شود.</p></div>
-    <div class="drawer-section"><h3>پیش‌نیازها</h3><div class="info-row"><span>دسترسی</span><strong>${system.access}</strong></div><div class="info-row"><span>وضعیت اتصال واقعی</span><strong>غیرفعال</strong></div><div class="info-row"><span>آخرین تبادل</span><strong>انجام نشده</strong></div></div>
+    <div class="drawer-section"><h3>وضعیت و پیش‌نیازها</h3><div class="info-row"><span>دسترسی واقعی</span><strong>غیرفعال</strong></div><div class="info-row"><span>پیش‌نیاز</span><strong>${system.access}</strong></div><div class="info-row"><span>آزمون محلی آخر</span><strong>${system.testedAt || "اجرا نشده"}</strong></div><div class="info-row"><span>زمان شبیه‌سازی</span><strong>${system.testLatency ? `${faNum(system.testLatency)} ms` : "—"}</strong></div></div>
     <div class="notice-box info">این کاتالوگ صرفاً برای طراحی است. نمونه هیچ API را فراخوانی نمی‌کند و این ردیف تأییدکننده دسترسی یا امکان فنی سامانه نیست.</div>
-    <div class="drawer-actions"><button class="button button-primary" data-action="request-connector">ثبت نیازمندی اتصال</button><button class="button" data-action="export">دریافت مشخصات نمونه</button></div>`;
+    <div class="drawer-actions"><button class="button button-primary" data-simulate-connector="${index}">اجرای سناریوی محلی</button><button class="button" data-action="request-connector">ثبت نیازمندی اتصال</button></div>`;
   drawer.classList.add("open");
   backdrop.classList.add("open");
 }
@@ -402,6 +598,8 @@ document.addEventListener("click", (event) => {
   if (connectorButton) { openConnectorDetail(Number(connectorButton.dataset.connector)); return; }
   const integrationGroupButton = event.target.closest("[data-integration-group]");
   if (integrationGroupButton) { integrationGroup = integrationGroupButton.dataset.integrationGroup; render(); return; }
+  const connectorSimulation = event.target.closest("[data-simulate-connector]");
+  if (connectorSimulation) { simulateOneInquiry(Number(connectorSimulation.dataset.simulateConnector)); return; }
   const filter = event.target.closest("[data-filter]");
   if (filter) { alertFilter = filter.dataset.filter; render(); return; }
   const close = event.target.closest("[data-close-drawer]");
@@ -428,6 +626,7 @@ document.addEventListener("click", (event) => {
     if (currentPage === "stream") {
       streamActive = !streamActive; render(); showToast(streamActive ? "جریان نمایشی ادامه یافت." : "جریان نمایشی متوقف شد."); return;
     }
+    if (currentPage === "integrations") { simulateAllInquiries(); return; }
     if (currentPage === "alerts") { showToast("هشدار آزمایشی جدید ساخته شد."); return; }
     if (currentPage === "cases") { showToast("فرم ایجاد پرونده در نسخه بعدی نمونه افزوده می‌شود."); return; }
     showToast(`عملیات «${primary.textContent.trim()}» در محیط نمایشی ثبت شد.`); return;
@@ -437,6 +636,11 @@ document.addEventListener("click", (event) => {
     const type = action.dataset.action;
     if (type === "export") showToast("گزارش ساختگی آماده شد؛ فایل واقعی تولید یا ارسال نشد.");
     else if (type === "apply-dashboard-filters") showToast("فیلترهای داشبورد روی داده‌های نمایشی اعمال شدند.");
+    else if (type === "run-demo-scenario") {
+      for (let index = 0; index < 4; index += 1) generateTransaction(index === 0);
+      updateLiveViews();
+      showToast("سناریوی محلی اجرا شد: تراکنش، هشدار و نقاط نقشه به‌روزرسانی شدند؛ داده‌ها ساختگی‌اند.");
+    }
     else if (type === "request-connector") showToast("نیازمندی اتصال به فهرست اقدامات نمایشی افزوده شد؛ درخواستی ارسال نشده است.");
     else if (type === "assign") showToast("مورد به مریم نادری تخصیص یافت (نمایشی).");
     else if (type === "dismiss") { closeDrawer(); showToast("هشدار در نمونه بسته شد."); }
@@ -448,8 +652,14 @@ document.addEventListener("click", (event) => {
   }
   const node = event.target.closest("[data-node]");
   if (node) { showToast(`گره «${node.dataset.node}» انتخاب شد؛ داده مستعار و نمایشی است.`); return; }
-  const region = event.target.closest(".map-pulse");
-  if (region) { showToast("جزئیات منطقه انتخاب‌شده: داده‌های ریسک صرفاً ساختگی و شماتیک هستند."); return; }
+  const region = event.target.closest("[data-region]");
+  if (region) {
+    selectedMapRegion = mapRegions.find((item) => item.city === region.dataset.region) || selectedMapRegion;
+    const tooltip = document.querySelector("[data-map-tooltip]");
+    if (tooltip) tooltip.innerHTML = `<strong>${selectedMapRegion.city}</strong><span>${faNum(selectedMapRegion.count)} رویداد آزمایشی</span>`;
+    showToast(`${selectedMapRegion.city}: ${faNum(selectedMapRegion.count)} رویداد ساختگی در نقشه نمونه.`);
+    return;
+  }
   const model = event.target.closest("[data-model]");
   if (model) { showToast("گزارش ارزیابی نمونه مدل نمایش داده شد."); return; }
   const deploy = event.target.closest("[data-deploy]");
@@ -494,3 +704,8 @@ document.addEventListener("keydown", (event) => {
 backdrop.addEventListener("click", closeDrawer);
 
 render();
+simulationTimer = window.setInterval(() => {
+  if (!streamActive) return;
+  generateTransaction();
+  updateLiveViews();
+}, 2600);

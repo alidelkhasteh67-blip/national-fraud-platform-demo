@@ -571,3 +571,16 @@ tbody tr.clickable:hover { background: #102b41; }
   .overview-footer-cards { grid-template-columns: 1fr; }
   .integration-notice { flex-direction: column; gap: 4px; }
 }
+.map-pulse.pulse-recent { animation: map-pulse-ring 1.4s ease-out infinite; }
+@keyframes map-pulse-ring {
+  0% { filter: drop-shadow(0 0 0 rgba(255,73,97,.75)); }
+  70% { filter: drop-shadow(0 0 8px rgba(255,73,97,.15)); }
+  100% { filter: drop-shadow(0 0 0 rgba(255,73,97,0)); }
+}
+.integration-table [data-connector-row] { transition: background .2s ease; }
+.integration-table [data-connector-status] .badge { white-space: nowrap; }
+.integration-notice { border-color: #37502f; background: #1d281d; }
+.brand-copy strong { letter-spacing: 0; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
