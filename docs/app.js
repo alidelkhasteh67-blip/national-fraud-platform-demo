@@ -134,12 +134,18 @@ const simulationTemplates = [
   { account: "•••• ۸۰۲۲", amount: 1280000000, channel: "پذیرنده", city: "تبریز", type: "تسویه پذیرنده", subject: "تغییر حجم تسویه پذیرنده نمونه" },
 ];
 const mapRegions = [
-  { city: "تهران", count: 112, x: 139, y: 111 },
-  { city: "اصفهان", count: 47, x: 120, y: 151 },
-  { city: "مشهد", count: 38, x: 197, y: 81 },
-  { city: "شیراز", count: 31, x: 101, y: 181 },
-  { city: "اهواز", count: 26, x: 71, y: 157 },
-  { city: "تبریز", count: 19, x: 72, y: 49 },
+  { city: "تهران", count: 112, x: 98.7, y: 61.7, risk: "risk-4" },
+  { city: "مشهد", count: 76, x: 197.4, y: 54.9, risk: "risk-3" },
+  { city: "اصفهان", count: 54, x: 102.0, y: 98.1, risk: "risk-3" },
+  { city: "شیراز", count: 48, x: 112.4, y: 134.9, risk: "risk-2" },
+  { city: "اهواز", count: 39, x: 66.2, y: 114.2, risk: "risk-3" },
+  { city: "تبریز", count: 32, x: 37.5, y: 32.8, risk: "risk-2" },
+  { city: "کرمان", count: 26, x: 166.9, y: 126.6, risk: "risk-2" },
+  { city: "بندرعباس", count: 21, x: 157.2, y: 163.8, risk: "risk-2" },
+  { city: "رشت", count: 18, x: 76.9, y: 42.6, risk: "risk-1" },
+  { city: "زاهدان", count: 16, x: 212.4, y: 136.0, risk: "risk-2" },
+  { city: "ساری", count: 13, x: 118.7, y: 51.2, risk: "risk-1" },
+  { city: "یزد", count: 11, x: 134.4, y: 107.2, risk: "risk-1" },
 ];
 
 const faNum = (value) => Number(value).toLocaleString("fa-IR");
@@ -312,13 +318,12 @@ function renderDashboard() {
     </div>
     ${statsMarkup.replace('class="stats-grid"', 'class="stats-grid dashboard-stats"')}
     <div class="overview-panels">
-      <section class="card region-card"><div class="card-header"><div><h2 class="card-title">نقشه ایران · ریسک منطقه‌ای</h2><p class="card-caption">نمای شماتیک · نقاط و شمارنده‌ها ساختگی‌اند</p></div><span class="live-dot"></span></div>
+      <section class="card region-card"><div class="card-header"><div><h2 class="card-title">نقشه ایران · ریسک منطقه‌ای</h2><p class="card-caption">مرز جغرافیایی ایران · نقاط و شمارنده‌ها ساختگی‌اند</p></div><span class="live-dot"></span></div>
         <div class="region-content"><div class="region-legend">${[["بسیار پرخطر", "risk-4"], ["پرخطر", "risk-3"], ["متوسط", "risk-2"], ["کم‌خطر", "risk-1"]].map((x) => `<span><i class="${x[1]}"></i>${x[0]}</span>`).join("")}</div>
-          <svg class="iran-map" viewBox="0 0 260 250" role="img" aria-label="نقشه شماتیک ریسک منطقه‌ای">
-            <path class="iran-outline" d="M73 13 111 19 135 11 157 26 185 25 198 47 220 54 218 75 239 91 229 111 238 132 218 147 224 169 206 183 200 209 180 216 163 239 142 228 121 239 103 220 82 223 73 204 51 199 45 178 25 167 34 148 20 132 34 115 24 96 45 84 40 65 56 53 53 35Z"/>
-            <path class="province-line" d="m55 53 43 15 37-57M40 83l68 8 50-65M25 112l71 3 61-28 61-12M24 134l77 12 41-40 76-31M32 151l80 8 38-42 71 14M45 178l67-19 42 21 64-33M52 197l61-38 28 69 59-45M82 220l31-61 18-51 28 131"/>
-            <path class="hot-region" d="m102 115 32-24 34 9-7 32-30 20-26-10z"/><path class="warm-region" d="m55 69 38 7 11 32-33 17-28-19z"/>
-            ${mapRegions.map((region, index) => `<circle class="map-pulse ${index % 2 ? "secondary" : ""}" cx="${region.x}" cy="${region.y}" r="${index === 0 ? 7 : 5}" data-region="${region.city}" tabindex="0" role="button" aria-label="${region.city}، ${faNum(region.count)} رویداد آزمایشی"/>`).join("")}
+          <svg class="iran-map" viewBox="0 0 250 200" role="img" aria-label="نقشه جغرافیایی ایران با نقاط ریسک نمونه">
+            <path class="iran-outline" d="M129.0 41.9 L138.4 40.4 L146.6 33.4 L168.3 31.4 L170.2 34.3 L181.1 38.0 L193.6 39.9 L206.1 50.3 L216.0 51.1 L217.3 63.8 L215.0 71.7 L210.7 75.8 L212.7 78.2 L207.8 80.9 L207.8 85.5 L213.0 87.9 L208.7 92.3 L212.0 103.0 L211.8 112.1 L221.9 113.4 L223.7 119.0 L212.1 131.7 L224.7 147.4 L235.1 151.1 L235.0 162.8 L241.7 164.5 L239.9 170.2 L231.3 171.3 L224.1 175.3 L221.1 187.6 L218.9 188.8 L208.1 184.8 L206.8 186.3 L190.6 185.0 L170.0 180.5 L165.8 167.1 L158.3 163.6 L139.1 171.9 L126.5 169.3 L111.7 158.6 L101.1 155.6 L97.3 152.4 L92.5 141.2 L82.9 127.6 L76.7 129.7 L70.0 123.9 L68.4 129.3 L63.2 129.5 L58.2 124.4 L58.1 118.1 L54.2 118.0 L56.0 108.5 L50.5 100.9 L35.4 94.5 L34.2 89.0 L26.8 82.3 L28.0 75.0 L35.6 68.5 L33.9 62.7 L37.3 60.7 L26.3 57.8 L22.6 52.3 L17.1 37.5 L12.5 35.1 L15.4 30.0 L13.6 29.4 L10.3 17.5 L14.7 16.9 L17.0 12.8 L27.8 21.9 L36.0 23.6 L40.7 23.1 L58.0 13.8 L61.9 17.2 L59.3 19.1 L61.5 21.8 L58.0 23.8 L65.1 29.1 L68.4 28.8 L71.0 38.0 L83.6 41.1 L95.4 49.1 L108.3 50.5 L127.2 46.8 L129.6 48.2 L129.0 41.9Z"/>
+            <path class="iran-island" d="M156.3 166.9 L153.5 169.6 L145.5 170.3 L151.1 166.6Z"/>
+            ${mapRegions.map((region, index) => `<circle class="map-pulse ${region.risk}" cx="${region.x}" cy="${region.y}" r="${index === 0 ? 4.1 : 3.2}" data-region="${region.city}" tabindex="0" role="button" aria-label="${region.city}، ${faNum(region.count)} رویداد آزمایشی"><title>${region.city} · ${faNum(region.count)} رویداد آزمایشی</title></circle>`).join("")}
           </svg>
           <div class="map-tooltip" data-map-tooltip><strong>${selectedMapRegion.city}</strong><span>${faNum(selectedMapRegion.count)} رویداد آزمایشی</span></div>
         </div>

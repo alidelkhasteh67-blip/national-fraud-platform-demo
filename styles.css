@@ -472,12 +472,14 @@ tbody tr.clickable:hover { background: #102b41; }
 .region-legend i { width: 9px; height: 9px; border-radius: 50%; }
 .risk-4 { background: #f02e4d; }.risk-3 { background: #ff555e; }.risk-2 { background: #f89b94; }.risk-1 { background: #dbdce5; }
 .iran-map { width: 65%; height: 100%; position: absolute; top: 0; left: 4%; }
-.iran-outline { fill: #b5c7d7; stroke: #deeaf5; stroke-width: 2; }
-.province-line { fill: none; stroke: #eaf2fb; stroke-width: 1.4; opacity: .8; }
-.hot-region { fill: #f14c62; opacity: .82; }
-.warm-region { fill: #f7948b; opacity: .78; }
-.map-pulse { fill: #ff4760; stroke: #ffb0bd; stroke-width: 2; cursor: pointer; }
-.map-pulse.secondary { fill: #ffae55; }
+.iran-outline { fill: #173a53; stroke: #8db4d1; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.iran-island { fill: #173a53; stroke: #8db4d1; stroke-width: 1.1; vector-effect: non-scaling-stroke; }
+.map-pulse { stroke: #071726; stroke-width: 1.5; cursor: pointer; transition: r .15s ease, filter .15s ease; vector-effect: non-scaling-stroke; }
+.map-pulse:hover, .map-pulse:focus { r: 5.4px; filter: drop-shadow(0 0 4px currentColor); outline: none; }
+.map-pulse.risk-4 { fill: #f02e4d; color: #f02e4d; }
+.map-pulse.risk-3 { fill: #ff655e; color: #ff655e; }
+.map-pulse.risk-2 { fill: #f7a16d; color: #f7a16d; }
+.map-pulse.risk-1 { fill: #5cd5a5; color: #5cd5a5; }
 .map-tooltip { position: absolute; top: 26%; left: 25%; display: flex; flex-direction: column; gap: 3px; padding: 7px 12px; border: 1px solid #42627a; border-radius: 7px; background: #071a2b; box-shadow: 0 8px 20px #0006; color: #fff; font-size: 9px; }
 .map-tooltip span { color: #a6bdd2; font-size: 8px; }
 .risk-distribution .card-header { padding-bottom: 2px; }
